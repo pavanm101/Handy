@@ -333,16 +333,16 @@ impl HistoryManager {
         match retention_period {
             crate::settings::RecordingRetentionPeriod::Never => {
                 // Don't delete anything
-                Ok(())
+                return Ok(());
             }
             crate::settings::RecordingRetentionPeriod::PreserveLimit => {
                 // Use the old count-based logic with history_limit
                 let limit = crate::settings::get_history_limit(&self.app_handle);
-                self.cleanup_by_count(limit)
+                return self.cleanup_by_count(limit);
             }
             _ => {
                 // Use time-based logic
-                self.cleanup_by_time(retention_period)
+                return self.cleanup_by_time(retention_period);
             }
         }
     }
