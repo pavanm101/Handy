@@ -1,4 +1,4 @@
-use crate::settings::PostProcessProvider;
+use crate::settings::{PostProcessProvider, GITHUB_COPILOT_PROVIDER_ID};
 use log::debug;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, REFERER, USER_AGENT};
 use serde::{Deserialize, Serialize};
@@ -78,6 +78,14 @@ fn build_headers(provider: &PostProcessProvider, api_key: &str) -> Result<Header
                 HeaderValue::from_str(&format!("Bearer {}", api_key))
                     .map_err(|e| format!("Invalid authorization header value: {}", e))?,
             );
+
+            if provider.id == GITHUB_COPILOT_PROVIDER_ID {
+                headers.insert("x-initiator", HeaderValue::from_static("user"));
+                headers.insert(
+                    "openai-intent",
+                    HeaderValue::from_static("conversation-edits"),
+                );
+            }
         }
     }
 

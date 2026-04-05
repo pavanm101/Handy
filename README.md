@@ -49,6 +49,33 @@ The process is entirely local:
 
 For detailed build instructions including platform-specific requirements, see [BUILD.md](BUILD.md).
 
+### GitHub Copilot OAuth Branding (Development)
+
+When using GitHub Copilot device login, the app name shown in the browser is determined by the OAuth app bound to the `client_id`.
+
+Handy currently falls back to a shared compatibility `client_id`, which may display a different app name during authorization.
+
+To show Handy (or your fork name) in the browser authorization page:
+
+1. Create your own GitHub OAuth app and enable Device Flow.
+2. Set your OAuth app client ID before launching Handy.
+
+PowerShell:
+
+```powershell
+$env:HANDY_GITHUB_COPILOT_CLIENT_ID = "your_github_oauth_client_id"
+$env:CARGO_TARGET_DIR = "C:\t"
+bun run tauri dev
+```
+
+bash/zsh:
+
+```bash
+export HANDY_GITHUB_COPILOT_CLIENT_ID="your_github_oauth_client_id"
+export CARGO_TARGET_DIR=/tmp/handy-target
+bun run tauri dev
+```
+
 ## Integrations
 
 <a href="https://www.raycast.com/mattiacolombomc/handy" title="Install Handy Raycast Extension"><img src="https://www.raycast.com/mattiacolombomc/handy/install_button@2x.png?v=1.1" height="64" style="height: 64px;" alt="Install handy Raycast Extension" /></a>

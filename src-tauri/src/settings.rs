@@ -2,13 +2,14 @@ use log::{debug, warn};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use tauri::AppHandle;
 use tauri_plugin_store::StoreExt;
 
 pub const APPLE_INTELLIGENCE_PROVIDER_ID: &str = "apple_intelligence";
 pub const APPLE_INTELLIGENCE_DEFAULT_MODEL_ID: &str = "Apple Intelligence";
+pub const GITHUB_COPILOT_PROVIDER_ID: &str = "github_copilot";
 
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
 #[serde(rename_all = "lowercase")]
@@ -518,88 +519,29 @@ fn default_show_tray_icon() -> bool {
 }
 
 fn default_post_process_provider_id() -> String {
-    "openai".to_string()
+    GITHUB_COPILOT_PROVIDER_ID.to_string()
 }
 
 fn default_post_process_providers() -> Vec<PostProcessProvider> {
-    let mut providers = vec![
+    vec![
         PostProcessProvider {
-            id: "openai".to_string(),
-            label: "OpenAI".to_string(),
-            base_url: "https://api.openai.com/v1".to_string(),
-            allow_base_url_edit: false,
-            models_endpoint: Some("/models".to_string()),
-            supports_structured_output: true,
-        },
-        PostProcessProvider {
-            id: "zai".to_string(),
-            label: "Z.AI".to_string(),
-            base_url: "https://api.z.ai/api/paas/v4".to_string(),
-            allow_base_url_edit: false,
-            models_endpoint: Some("/models".to_string()),
-            supports_structured_output: true,
-        },
-        PostProcessProvider {
-            id: "openrouter".to_string(),
-            label: "OpenRouter".to_string(),
-            base_url: "https://openrouter.ai/api/v1".to_string(),
-            allow_base_url_edit: false,
-            models_endpoint: Some("/models".to_string()),
-            supports_structured_output: true,
-        },
-        PostProcessProvider {
-            id: "anthropic".to_string(),
-            label: "Anthropic".to_string(),
-            base_url: "https://api.anthropic.com/v1".to_string(),
+            id: GITHUB_COPILOT_PROVIDER_ID.to_string(),
+            label: "GitHub Copilot".to_string(),
+            base_url: "https://api.githubcopilot.com".to_string(),
             allow_base_url_edit: false,
             models_endpoint: Some("/models".to_string()),
             supports_structured_output: false,
         },
+        // Local OpenAI-compatible endpoint (for Ollama/LM Studio/etc.)
         PostProcessProvider {
-            id: "groq".to_string(),
-            label: "Groq".to_string(),
-            base_url: "https://api.groq.com/openai/v1".to_string(),
-            allow_base_url_edit: false,
+            id: "custom".to_string(),
+            label: "Local (Custom Endpoint)".to_string(),
+            base_url: "http://localhost:11434/v1".to_string(),
+            allow_base_url_edit: true,
             models_endpoint: Some("/models".to_string()),
             supports_structured_output: false,
         },
-        PostProcessProvider {
-            id: "cerebras".to_string(),
-            label: "Cerebras".to_string(),
-            base_url: "https://api.cerebras.ai/v1".to_string(),
-            allow_base_url_edit: false,
-            models_endpoint: Some("/models".to_string()),
-            supports_structured_output: true,
-        },
-    ];
-
-    // Note: We always include Apple Intelligence on macOS ARM64 without checking availability
-    // at startup. The availability check is deferred to when the user actually tries to use it
-    // (in actions.rs). This prevents crashes on macOS 26.x beta where accessing
-    // SystemLanguageModel.default during early app initialization causes SIGABRT.
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    {
-        providers.push(PostProcessProvider {
-            id: APPLE_INTELLIGENCE_PROVIDER_ID.to_string(),
-            label: "Apple Intelligence".to_string(),
-            base_url: "apple-intelligence://local".to_string(),
-            allow_base_url_edit: false,
-            models_endpoint: None,
-            supports_structured_output: true,
-        });
-    }
-
-    // Custom provider always comes last
-    providers.push(PostProcessProvider {
-        id: "custom".to_string(),
-        label: "Custom".to_string(),
-        base_url: "http://localhost:11434/v1".to_string(),
-        allow_base_url_edit: true,
-        models_endpoint: Some("/models".to_string()),
-        supports_structured_output: false,
-    });
-
-    providers
+    ]
 }
 
 fn default_post_process_api_keys() -> SecretMap {
@@ -646,7 +588,42 @@ fn default_typing_tool() -> TypingTool {
 
 fn ensure_post_process_defaults(settings: &mut AppSettings) -> bool {
     let mut changed = false;
-    for provider in default_post_process_providers() {
+    let default_providers = default_post_process_providers();
+    let allowed_ids: HashSet<String> = default_providers
+        .iter()
+        .map(|provider| provider.id.clone())
+        .collect();
+
+    let providers_before = settings.post_process_providers.len();
+    settings
+        .post_process_providers
+        .retain(|provider| allowed_ids.contains(&provider.id));
+    if settings.post_process_providers.len() != providers_before {
+        changed = true;
+    }
+
+    let api_keys_before = settings.post_process_api_keys.len();
+    settings
+        .post_process_api_keys
+        .retain(|provider_id, _| allowed_ids.contains(provider_id));
+    if settings.post_process_api_keys.len() != api_keys_before {
+        changed = true;
+    }
+
+    let models_before = settings.post_process_models.len();
+    settings
+        .post_process_models
+        .retain(|provider_id, _| allowed_ids.contains(provider_id));
+    if settings.post_process_models.len() != models_before {
+        changed = true;
+    }
+
+    if !allowed_ids.contains(&settings.post_process_provider_id) {
+        settings.post_process_provider_id = default_post_process_provider_id();
+        changed = true;
+    }
+
+    for provider in default_providers {
         // Use match to do a single lookup - either sync existing or add new
         match settings
             .post_process_providers
@@ -654,6 +631,26 @@ fn ensure_post_process_defaults(settings: &mut AppSettings) -> bool {
             .find(|p| p.id == provider.id)
         {
             Some(existing) => {
+                if existing.label != provider.label {
+                    existing.label = provider.label.clone();
+                    changed = true;
+                }
+
+                if existing.allow_base_url_edit != provider.allow_base_url_edit {
+                    existing.allow_base_url_edit = provider.allow_base_url_edit;
+                    changed = true;
+                }
+
+                if existing.models_endpoint != provider.models_endpoint {
+                    existing.models_endpoint = provider.models_endpoint.clone();
+                    changed = true;
+                }
+
+                if provider.id != "custom" && existing.base_url != provider.base_url {
+                    existing.base_url = provider.base_url.clone();
+                    changed = true;
+                }
+
                 // Sync supports_structured_output field for existing providers (migration)
                 if existing.supports_structured_output != provider.supports_structured_output {
                     debug!(
@@ -953,10 +950,10 @@ mod tests {
         let mut settings = get_default_settings();
         settings
             .post_process_api_keys
-            .insert("openai".to_string(), "sk-proj-secret-key-12345".to_string());
+            .insert("github_copilot".to_string(), "copilot-secret-key-12345".to_string());
         settings.post_process_api_keys.insert(
-            "anthropic".to_string(),
-            "sk-ant-secret-key-67890".to_string(),
+            "custom".to_string(),
+            "local-secret-key-67890".to_string(),
         );
         settings
             .post_process_api_keys
@@ -964,8 +961,8 @@ mod tests {
 
         let debug_output = format!("{:?}", settings);
 
-        assert!(!debug_output.contains("sk-proj-secret-key-12345"));
-        assert!(!debug_output.contains("sk-ant-secret-key-67890"));
+        assert!(!debug_output.contains("copilot-secret-key-12345"));
+        assert!(!debug_output.contains("local-secret-key-67890"));
         assert!(debug_output.contains("[REDACTED]"));
     }
 
@@ -975,5 +972,88 @@ mod tests {
         let out = format!("{:?}", map);
         assert!(!out.contains("secret"));
         assert!(out.contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn default_settings_include_github_copilot_provider() {
+        let settings = get_default_settings();
+        assert_eq!(settings.post_process_provider_id, GITHUB_COPILOT_PROVIDER_ID);
+        assert!(settings
+            .post_process_providers
+            .iter()
+            .any(|provider| provider.id == GITHUB_COPILOT_PROVIDER_ID));
+        assert!(settings
+            .post_process_providers
+            .iter()
+            .any(|provider| provider.id == "custom"));
+        assert!(!settings
+            .post_process_providers
+            .iter()
+            .any(|provider| provider.id == "openai"));
+        assert!(settings
+            .post_process_api_keys
+            .contains_key(GITHUB_COPILOT_PROVIDER_ID));
+        assert!(settings
+            .post_process_models
+            .contains_key(GITHUB_COPILOT_PROVIDER_ID));
+    }
+
+    #[test]
+    fn ensure_post_process_defaults_adds_missing_github_copilot_provider() {
+        let mut settings = get_default_settings();
+
+        settings
+            .post_process_providers
+            .retain(|provider| provider.id != GITHUB_COPILOT_PROVIDER_ID);
+        settings
+            .post_process_api_keys
+            .remove(GITHUB_COPILOT_PROVIDER_ID);
+        settings
+            .post_process_models
+            .remove(GITHUB_COPILOT_PROVIDER_ID);
+
+        let changed = ensure_post_process_defaults(&mut settings);
+        assert!(changed);
+        assert!(settings
+            .post_process_providers
+            .iter()
+            .any(|provider| provider.id == GITHUB_COPILOT_PROVIDER_ID));
+        assert!(settings
+            .post_process_api_keys
+            .contains_key(GITHUB_COPILOT_PROVIDER_ID));
+        assert!(settings
+            .post_process_models
+            .contains_key(GITHUB_COPILOT_PROVIDER_ID));
+    }
+
+    #[test]
+    fn ensure_post_process_defaults_prunes_removed_providers() {
+        let mut settings = get_default_settings();
+
+        settings.post_process_providers.push(PostProcessProvider {
+            id: "openai".to_string(),
+            label: "OpenAI".to_string(),
+            base_url: "https://api.openai.com/v1".to_string(),
+            allow_base_url_edit: false,
+            models_endpoint: Some("/models".to_string()),
+            supports_structured_output: true,
+        });
+        settings
+            .post_process_api_keys
+            .insert("openai".to_string(), "sk-test".to_string());
+        settings
+            .post_process_models
+            .insert("openai".to_string(), "gpt-4.1-mini".to_string());
+        settings.post_process_provider_id = "openai".to_string();
+
+        let changed = ensure_post_process_defaults(&mut settings);
+        assert!(changed);
+        assert!(!settings
+            .post_process_providers
+            .iter()
+            .any(|provider| provider.id == "openai"));
+        assert!(!settings.post_process_api_keys.contains_key("openai"));
+        assert!(!settings.post_process_models.contains_key("openai"));
+        assert_eq!(settings.post_process_provider_id, GITHUB_COPILOT_PROVIDER_ID);
     }
 }

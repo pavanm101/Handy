@@ -9,3 +9,8 @@ export interface RecordingErrorEvent {
   error_type: string;
   detail?: string;
 }
+
+export interface PostProcessWarningEvent {
+  provider_id: string;
+  reason: string;
+}

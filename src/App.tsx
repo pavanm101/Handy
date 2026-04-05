@@ -7,7 +7,11 @@ import {
   checkAccessibilityPermission,
   checkMicrophonePermission,
 } from "tauri-plugin-macos-permissions-api";
-import { ModelStateEvent, RecordingErrorEvent } from "./lib/types/events";
+import {
+  ModelStateEvent,
+  PostProcessWarningEvent,
+  RecordingErrorEvent,
+} from "./lib/types/events";
 import "./App.css";
 import AccessibilityPermissions from "./components/AccessibilityPermissions";
 import Footer from "./components/footer";
@@ -137,6 +141,40 @@ function App() {
         );
       }
     });
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, [t]);
+
+  // Show a non-blocking warning when post-processing falls back to original text
+  useEffect(() => {
+    const unlisten = listen<PostProcessWarningEvent>(
+      "post-process-warning",
+      (event) => {
+        const { provider_id, reason } = event.payload;
+
+        if (provider_id !== "github_copilot") {
+          return;
+        }
+
+        const reasonMap: Record<string, string> = {
+          model_not_configured:
+            "errors.postProcessWarning.reasons.modelNotConfigured",
+          auth_not_configured: "errors.postProcessWarning.reasons.authNotConfigured",
+          provider_request_failed:
+            "errors.postProcessWarning.reasons.providerRequestFailed",
+        };
+
+        const reasonKey =
+          reasonMap[reason] ||
+          "errors.postProcessWarning.reasons.providerRequestFailed";
+
+        toast.warning(t("errors.postProcessWarning.title"), {
+          description: t(reasonKey),
+        });
+      },
+    );
+
     return () => {
       unlisten.then((fn) => fn());
     };
