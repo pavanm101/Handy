@@ -501,6 +501,30 @@ async openAppDataDir() : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async startGithubCopilotDeviceLogin() : Promise<Result<GithubCopilotDeviceLoginStartResponse, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("start_github_copilot_device_login") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async pollGithubCopilotDeviceLogin(deviceCode: string, currentIntervalSeconds: number | null) : Promise<Result<GithubCopilotDeviceLoginPollResponse, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("poll_github_copilot_device_login", { deviceCode, currentIntervalSeconds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async disconnectGithubCopilot() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("disconnect_github_copilot") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * Check if Apple Intelligence is available on this device.
  * Called by the frontend when the user selects Apple Intelligence provider.
@@ -797,10 +821,8 @@ async updateRecordingRetentionPeriod(period: string) : Promise<Result<null, stri
 }
 },
 /**
- * Checks if the Mac is a laptop by detecting battery presence
- * 
- * This uses pmset to check for battery information.
- * Returns true if a battery is detected (laptop), false otherwise (desktop)
+ * Stub implementation for non-macOS platforms
+ * Always returns false since laptop detection is macOS-specific
  */
 async isLaptop() : Promise<Result<boolean, string>> {
     try {
@@ -835,6 +857,8 @@ export type BindingResponse = { success: boolean; binding: ShortcutBinding | nul
 export type ClipboardHandling = "dont_modify" | "copy_to_clipboard"
 export type CustomSounds = { start: boolean; stop: boolean }
 export type EngineType = "Whisper" | "Parakeet" | "Moonshine" | "MoonshineStreaming" | "SenseVoice" | "GigaAM" | "Canary" | "Cohere"
+export type GithubCopilotDeviceLoginPollResponse = { status: "pending"; interval_seconds: number } | { status: "slow_down"; interval_seconds: number } | { status: "success" } | { status: "failed"; error: string; error_description: string | null }
+export type GithubCopilotDeviceLoginStartResponse = { device_code: string; user_code: string; verification_uri: string; verification_uri_complete: string | null; expires_in: number; interval_seconds: number }
 export type GpuDeviceOption = { id: number; name: string; total_vram_mb: number }
 export type HistoryEntry = { id: number; file_name: string; timestamp: number; saved: boolean; title: string; transcription_text: string; post_processed_text: string | null; post_process_prompt: string | null; post_process_requested: boolean }
 export type HistoryUpdatePayload = { action: "added"; entry: HistoryEntry } | { action: "updated"; entry: HistoryEntry } | { action: "deleted"; id: number } | { action: "toggled"; id: number }

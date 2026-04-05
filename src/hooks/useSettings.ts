@@ -1,6 +1,11 @@
 import { useEffect } from "react";
 import { useSettingsStore } from "../stores/settingsStore";
-import type { AppSettings as Settings, AudioDevice } from "@/bindings";
+import type {
+  AppSettings as Settings,
+  AudioDevice,
+  GithubCopilotDeviceLoginPollResponse,
+  GithubCopilotDeviceLoginStartResponse,
+} from "@/bindings";
 
 interface UseSettingsReturn {
   // State
@@ -41,6 +46,12 @@ interface UseSettingsReturn {
   ) => Promise<void>;
   updatePostProcessModel: (providerId: string, model: string) => Promise<void>;
   fetchPostProcessModels: (providerId: string) => Promise<string[]>;
+  startGithubCopilotDeviceLogin: () => Promise<GithubCopilotDeviceLoginStartResponse | null>;
+  pollGithubCopilotDeviceLogin: (
+    deviceCode: string,
+    currentIntervalSeconds: number | null,
+  ) => Promise<GithubCopilotDeviceLoginPollResponse | null>;
+  disconnectGithubCopilot: () => Promise<void>;
 }
 
 export const useSettings = (): UseSettingsReturn => {
@@ -74,5 +85,8 @@ export const useSettings = (): UseSettingsReturn => {
     updatePostProcessApiKey: store.updatePostProcessApiKey,
     updatePostProcessModel: store.updatePostProcessModel,
     fetchPostProcessModels: store.fetchPostProcessModels,
+    startGithubCopilotDeviceLogin: store.startGithubCopilotDeviceLogin,
+    pollGithubCopilotDeviceLogin: store.pollGithubCopilotDeviceLogin,
+    disconnectGithubCopilot: store.disconnectGithubCopilot,
   };
 };

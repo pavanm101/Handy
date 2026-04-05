@@ -29,6 +29,7 @@ type PostProcessProviderState = {
 };
 
 const APPLE_PROVIDER_ID = "apple_intelligence";
+const DEFAULT_PROVIDER_ID = "github_copilot";
 
 export const usePostProcessProviderState = (): PostProcessProviderState => {
   const {
@@ -46,7 +47,11 @@ export const usePostProcessProviderState = (): PostProcessProviderState => {
   const providers = settings?.post_process_providers || [];
 
   const selectedProviderId = useMemo(() => {
-    return settings?.post_process_provider_id || providers[0]?.id || "openai";
+    return (
+      settings?.post_process_provider_id ||
+      providers[0]?.id ||
+      DEFAULT_PROVIDER_ID
+    );
   }, [providers, settings?.post_process_provider_id]);
 
   const selectedProvider = useMemo(() => {

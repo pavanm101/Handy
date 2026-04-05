@@ -5,7 +5,9 @@ use crate::audio_toolkit::{is_microphone_access_denied, is_no_input_device_error
 use crate::managers::audio::AudioRecordingManager;
 use crate::managers::history::HistoryManager;
 use crate::managers::transcription::TranscriptionManager;
-use crate::settings::{get_settings, AppSettings, APPLE_INTELLIGENCE_PROVIDER_ID};
+use crate::settings::{
+    get_settings, AppSettings, APPLE_INTELLIGENCE_PROVIDER_ID, GITHUB_COPILOT_PROVIDER_ID,
+};
 use crate::shortcut;
 use crate::tray::{change_tray_icon, TrayIconState};
 use crate::utils::{
@@ -25,6 +27,12 @@ use tauri::{AppHandle, Emitter};
 struct RecordingErrorEvent {
     error_type: String,
     detail: Option<String>,
+}
+
+#[derive(Clone, serde::Serialize)]
+struct PostProcessWarningEvent {
+    provider_id: String,
+    reason: String,
 }
 
 /// Drop guard that notifies the [`TranscriptionCoordinator`] when the
@@ -348,6 +356,35 @@ pub(crate) async fn process_transcription_output(
                 {
                     post_process_prompt = Some(prompt.prompt.clone());
                 }
+            }
+        } else if let Some(provider) = settings.active_post_process_provider() {
+            if provider.id == GITHUB_COPILOT_PROVIDER_ID {
+                let model = settings
+                    .post_process_models
+                    .get(&provider.id)
+                    .cloned()
+                    .unwrap_or_default();
+                let api_key = settings
+                    .post_process_api_keys
+                    .get(&provider.id)
+                    .cloned()
+                    .unwrap_or_default();
+
+                let reason = if model.trim().is_empty() {
+                    "model_not_configured"
+                } else if api_key.trim().is_empty() {
+                    "auth_not_configured"
+                } else {
+                    "provider_request_failed"
+                };
+
+                let _ = app.emit(
+                    "post-process-warning",
+                    PostProcessWarningEvent {
+                        provider_id: provider.id.clone(),
+                        reason: reason.to_string(),
+                    },
+                );
             }
         }
     } else if final_text != transcription {

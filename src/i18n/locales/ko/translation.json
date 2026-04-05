@@ -394,6 +394,28 @@
           "placeholderWithOptions": "모델 검색 또는 선택",
           "placeholderNoOptions": "모델 이름 입력",
           "refreshModels": "모델 새로고침"
+        },
+        "githubCopilot": {
+          "title": "GitHub Copilot Login",
+          "description": "Sign in with your GitHub Copilot subscription to use Copilot models for post-processing.",
+          "signIn": "Sign in with GitHub Copilot",
+          "enterCodePrompt": "Enter this code on GitHub to complete sign in:",
+          "openVerification": "Open verification page",
+          "copyCode": "Copy code",
+          "copiedCode": "GitHub verification code copied",
+          "copyFailed": "Failed to copy GitHub verification code",
+          "expiresIn": "Code expires in {{seconds}}s",
+          "cancel": "Cancel",
+          "connected": "GitHub Copilot is connected.",
+          "disconnect": "Disconnect",
+          "modelSelectionHint": "After connecting, refresh models and choose the model you want to use.",
+          "errors": {
+            "start_failed": "Could not start GitHub Copilot login. Please try again.",
+            "poll_failed": "Could not verify GitHub Copilot login status.",
+            "expired_token": "This device code expired. Start a new login attempt.",
+            "access_denied": "Sign in was canceled or denied in GitHub.",
+            "unknown_error": "GitHub Copilot login failed. Please try again."
+          }
         }
       },
       "prompts": {
@@ -597,7 +619,15 @@
     "noInputDevice": "오디오 입력 장치가 감지되지 않았습니다. 마이크 또는 헤드셋을 연결한 후 다시 시도해 주세요.",
     "recordingFailed": "녹음을 시작하지 못했습니다: {{error}}",
     "modelLoadFailed": "모델을 불러오지 못했습니다: {{model}}",
-    "modelLoadFailedUnknown": "알 수 없는 모델"
+    "modelLoadFailedUnknown": "알 수 없는 모델",
+    "postProcessWarning": {
+      "title": "Post-processing fell back to original transcription",
+      "reasons": {
+        "modelNotConfigured": "No Copilot model is selected. Choose a model to enable post-processing.",
+        "authNotConfigured": "GitHub Copilot is not connected. Sign in to enable post-processing.",
+        "providerRequestFailed": "Copilot post-processing failed. Original transcription was kept."
+      }
+    }
   },
   "appLanguage": {
     "title": "애플리케이션 언어",

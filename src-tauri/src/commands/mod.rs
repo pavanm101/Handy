@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod copilot_auth;
 pub mod history;
 pub mod models;
 pub mod transcription;

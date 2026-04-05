@@ -4,6 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import type {
   AppSettings as Settings,
   AudioDevice,
+  GithubCopilotDeviceLoginPollResponse,
+  GithubCopilotDeviceLoginStartResponse,
   WhisperAcceleratorSetting,
   OrtAcceleratorSetting,
 } from "@/bindings";
@@ -53,6 +55,12 @@ interface SettingsStore {
   updatePostProcessModel: (providerId: string, model: string) => Promise<void>;
   fetchPostProcessModels: (providerId: string) => Promise<string[]>;
   setPostProcessModelOptions: (providerId: string, models: string[]) => void;
+  startGithubCopilotDeviceLogin: () => Promise<GithubCopilotDeviceLoginStartResponse | null>;
+  pollGithubCopilotDeviceLogin: (
+    deviceCode: string,
+    currentIntervalSeconds: number | null,
+  ) => Promise<GithubCopilotDeviceLoginPollResponse | null>;
+  disconnectGithubCopilot: () => Promise<void>;
 
   // Internal state setters
   setSettings: (settings: Settings | null) => void;
@@ -557,6 +565,71 @@ export const useSettingsStore = create<SettingsStore>()(
           [providerId]: models,
         },
       })),
+
+    startGithubCopilotDeviceLogin: async () => {
+      const updateKey = "github_copilot_auth:start";
+      const { setUpdating } = get();
+      setUpdating(updateKey, true);
+
+      try {
+        const result = await commands.startGithubCopilotDeviceLogin();
+        if (result.status === "ok") {
+          return result.data;
+        }
+
+        console.error("Failed to start GitHub Copilot login:", result.error);
+        return null;
+      } catch (error) {
+        console.error("Failed to start GitHub Copilot login:", error);
+        return null;
+      } finally {
+        setUpdating(updateKey, false);
+      }
+    },
+
+    pollGithubCopilotDeviceLogin: async (deviceCode, currentIntervalSeconds) => {
+      const updateKey = "github_copilot_auth:poll";
+      const { setUpdating, refreshSettings } = get();
+      setUpdating(updateKey, true);
+
+      try {
+        const result = await commands.pollGithubCopilotDeviceLogin(
+          deviceCode,
+          currentIntervalSeconds,
+        );
+
+        if (result.status !== "ok") {
+          console.error("Failed to poll GitHub Copilot login:", result.error);
+          return null;
+        }
+
+        if (result.data.status === "success") {
+          await refreshSettings();
+        }
+
+        return result.data;
+      } catch (error) {
+        console.error("Failed to poll GitHub Copilot login:", error);
+        return null;
+      } finally {
+        setUpdating(updateKey, false);
+      }
+    },
+
+    disconnectGithubCopilot: async () => {
+      const updateKey = "github_copilot_auth:disconnect";
+      const { setUpdating, refreshSettings } = get();
+      setUpdating(updateKey, true);
+
+      try {
+        await commands.disconnectGithubCopilot();
+        await refreshSettings();
+      } catch (error) {
+        console.error("Failed to disconnect GitHub Copilot:", error);
+      } finally {
+        setUpdating(updateKey, false);
+      }
+    },
 
     // Load default settings from Rust
     loadDefaultSettings: async () => {
