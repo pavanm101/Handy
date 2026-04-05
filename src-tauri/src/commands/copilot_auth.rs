@@ -11,6 +11,10 @@ const LEGACY_SHARED_GITHUB_COPILOT_CLIENT_ID: &str = "Ov23li8tweQw6odWQebz";
 const HANDY_GITHUB_COPILOT_CLIENT_ID_ENV: &str = "HANDY_GITHUB_COPILOT_CLIENT_ID";
 const FALLBACK_GITHUB_COPILOT_CLIENT_ID_ENV: &str = "GITHUB_COPILOT_CLIENT_ID";
 const DEFAULT_POLL_INTERVAL_SECONDS: u64 = 5;
+const GITHUB_DEVICE_FLOW_SCOPE: &str = "read:user";
+const GITHUB_DEVICE_FLOW_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
+const HANDY_USER_AGENT: &str = "Handy/1.0 (+https://github.com/cjpais/Handy)";
+const JSON_MIME_TYPE: &str = "application/json";
 
 #[derive(serde::Serialize, Type)]
 pub struct GithubCopilotDeviceLoginStartResponse {
@@ -123,12 +127,28 @@ fn resolve_poll_response(
     }
 }
 
-fn persist_copilot_access_token(app: &AppHandle, access_token: String) {
+fn set_copilot_access_token(app: &AppHandle, access_token: String) {
     let mut settings = get_settings(app);
     settings
         .post_process_api_keys
         .insert(GITHUB_COPILOT_PROVIDER_ID.to_string(), access_token);
     write_settings(app, settings);
+}
+
+async fn post_json_to_github(
+    url: &str,
+    payload: serde_json::Value,
+    error_context: &str,
+) -> Result<reqwest::Response, String> {
+    reqwest::Client::new()
+        .post(url)
+        .header(ACCEPT, JSON_MIME_TYPE)
+        .header(CONTENT_TYPE, JSON_MIME_TYPE)
+        .header(USER_AGENT, HANDY_USER_AGENT)
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|e| format!("{}: {}", error_context, e))
 }
 
 #[tauri::command]
@@ -143,19 +163,15 @@ pub async fn start_github_copilot_device_login(
         );
     }
 
-    let client = reqwest::Client::new();
-    let response = client
-        .post(GITHUB_DEVICE_CODE_URL)
-        .header(ACCEPT, "application/json")
-        .header(CONTENT_TYPE, "application/json")
-        .header(USER_AGENT, "Handy/1.0 (+https://github.com/cjpais/Handy)")
-        .json(&serde_json::json!({
+    let response = post_json_to_github(
+        GITHUB_DEVICE_CODE_URL,
+        serde_json::json!({
             "client_id": client_id,
-            "scope": "read:user"
-        }))
-        .send()
-        .await
-        .map_err(|e| format!("Failed to start Copilot device login: {}", e))?;
+            "scope": GITHUB_DEVICE_FLOW_SCOPE
+        }),
+        "Failed to start Copilot device login",
+    )
+    .await?;
 
     let status = response.status();
     if !status.is_success() {
@@ -194,20 +210,16 @@ pub async fn poll_github_copilot_device_login(
     let client_id = resolve_github_copilot_client_id();
     let poll_interval = current_interval_seconds.unwrap_or(DEFAULT_POLL_INTERVAL_SECONDS);
 
-    let client = reqwest::Client::new();
-    let response = client
-        .post(GITHUB_ACCESS_TOKEN_URL)
-        .header(ACCEPT, "application/json")
-        .header(CONTENT_TYPE, "application/json")
-        .header(USER_AGENT, "Handy/1.0 (+https://github.com/cjpais/Handy)")
-        .json(&serde_json::json!({
+    let response = post_json_to_github(
+        GITHUB_ACCESS_TOKEN_URL,
+        serde_json::json!({
             "client_id": client_id,
             "device_code": device_code,
-            "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
-        }))
-        .send()
-        .await
-        .map_err(|e| format!("Failed to poll Copilot device login: {}", e))?;
+            "grant_type": GITHUB_DEVICE_FLOW_GRANT_TYPE
+        }),
+        "Failed to poll Copilot device login",
+    )
+    .await?;
 
     let status = response.status();
     let body_text = response
@@ -232,7 +244,7 @@ pub async fn poll_github_copilot_device_login(
             GithubCopilotDeviceLoginPollResponse::SlowDown { interval_seconds }
         }
         PollResolution::Success { access_token } => {
-            persist_copilot_access_token(&app, access_token);
+            set_copilot_access_token(&app, access_token);
             GithubCopilotDeviceLoginPollResponse::Success
         }
         PollResolution::Failed {
@@ -248,11 +260,7 @@ pub async fn poll_github_copilot_device_login(
 #[tauri::command]
 #[specta::specta]
 pub fn disconnect_github_copilot(app: AppHandle) -> Result<(), String> {
-    let mut settings = get_settings(&app);
-    settings
-        .post_process_api_keys
-        .insert(GITHUB_COPILOT_PROVIDER_ID.to_string(), String::new());
-    write_settings(&app, settings);
+    set_copilot_access_token(&app, String::new());
     Ok(())
 }
 

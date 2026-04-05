@@ -10,6 +10,10 @@ use tauri_plugin_store::StoreExt;
 pub const APPLE_INTELLIGENCE_PROVIDER_ID: &str = "apple_intelligence";
 pub const APPLE_INTELLIGENCE_DEFAULT_MODEL_ID: &str = "Apple Intelligence";
 pub const GITHUB_COPILOT_PROVIDER_ID: &str = "github_copilot";
+pub const LOCAL_CUSTOM_PROVIDER_ID: &str = "custom";
+
+const LOCAL_CUSTOM_PROVIDER_LABEL: &str = "Local (Custom Endpoint)";
+const LOCAL_CUSTOM_PROVIDER_BASE_URL: &str = "http://localhost:11434/v1";
 
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
 #[serde(rename_all = "lowercase")]
@@ -115,12 +119,13 @@ pub enum OverlayPosition {
     Bottom,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelUnloadTimeout {
     Never,
     Immediately,
     Min2,
+    #[default]
     Min5,
     Min10,
     Min15,
@@ -139,16 +144,18 @@ pub enum PasteMethod {
     ExternalScript,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ClipboardHandling {
+    #[default]
     DontModify,
     CopyToClipboard,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum AutoSubmitKey {
+    #[default]
     Enter,
     CtrlEnter,
     CmdEnter,
@@ -180,12 +187,6 @@ impl Default for KeyboardImplementation {
     }
 }
 
-impl Default for ModelUnloadTimeout {
-    fn default() -> Self {
-        ModelUnloadTimeout::Min5
-    }
-}
-
 impl Default for PasteMethod {
     fn default() -> Self {
         // Default to CtrlV for macOS and Windows, Direct for Linux
@@ -193,18 +194,6 @@ impl Default for PasteMethod {
         return PasteMethod::Direct;
         #[cfg(not(target_os = "linux"))]
         return PasteMethod::CtrlV;
-    }
-}
-
-impl Default for ClipboardHandling {
-    fn default() -> Self {
-        ClipboardHandling::DontModify
-    }
-}
-
-impl Default for AutoSubmitKey {
-    fn default() -> Self {
-        AutoSubmitKey::Enter
     }
 }
 
@@ -249,18 +238,19 @@ impl SoundTheme {
         }
     }
 
-    pub fn to_start_path(&self) -> String {
+    pub fn to_start_path(self) -> String {
         format!("resources/{}_start.wav", self.as_str())
     }
 
-    pub fn to_stop_path(&self) -> String {
+    pub fn to_stop_path(self) -> String {
         format!("resources/{}_stop.wav", self.as_str())
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum TypingTool {
+    #[default]
     Auto,
     Wtype,
     Kwtype,
@@ -269,41 +259,25 @@ pub enum TypingTool {
     Xdotool,
 }
 
-impl Default for TypingTool {
-    fn default() -> Self {
-        TypingTool::Auto
-    }
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum WhisperAcceleratorSetting {
+    #[default]
     Auto,
     Cpu,
     Gpu,
 }
 
-impl Default for WhisperAcceleratorSetting {
-    fn default() -> Self {
-        WhisperAcceleratorSetting::Auto
-    }
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum OrtAcceleratorSetting {
+    #[default]
     Auto,
     Cpu,
     Cuda,
     #[serde(rename = "directml")]
     DirectMl,
     Rocm,
-}
-
-impl Default for OrtAcceleratorSetting {
-    fn default() -> Self {
-        OrtAcceleratorSetting::Auto
-    }
 }
 
 #[derive(Clone, Serialize, Deserialize, Type)]
@@ -534,9 +508,9 @@ fn default_post_process_providers() -> Vec<PostProcessProvider> {
         },
         // Local OpenAI-compatible endpoint (for Ollama/LM Studio/etc.)
         PostProcessProvider {
-            id: "custom".to_string(),
-            label: "Local (Custom Endpoint)".to_string(),
-            base_url: "http://localhost:11434/v1".to_string(),
+            id: LOCAL_CUSTOM_PROVIDER_ID.to_string(),
+            label: LOCAL_CUSTOM_PROVIDER_LABEL.to_string(),
+            base_url: LOCAL_CUSTOM_PROVIDER_BASE_URL.to_string(),
             allow_base_url_edit: true,
             models_endpoint: Some("/models".to_string()),
             supports_structured_output: false,
@@ -646,7 +620,8 @@ fn ensure_post_process_defaults(settings: &mut AppSettings) -> bool {
                     changed = true;
                 }
 
-                if provider.id != "custom" && existing.base_url != provider.base_url {
+                if provider.id != LOCAL_CUSTOM_PROVIDER_ID && existing.base_url != provider.base_url
+                {
                     existing.base_url = provider.base_url.clone();
                     changed = true;
                 }
@@ -843,9 +818,11 @@ pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
 
                 // Merge default bindings into existing settings
                 for (key, value) in default_settings.bindings {
-                    if !settings.bindings.contains_key(&key) {
-                        debug!("Adding missing binding: {}", key);
-                        settings.bindings.insert(key, value);
+                    if let std::collections::hash_map::Entry::Vacant(entry) =
+                        settings.bindings.entry(key)
+                    {
+                        debug!("Adding missing binding: {}", entry.key());
+                        entry.insert(value);
                         updated = true;
                     }
                 }
@@ -948,11 +925,12 @@ mod tests {
     #[test]
     fn debug_output_redacts_api_keys() {
         let mut settings = get_default_settings();
-        settings
-            .post_process_api_keys
-            .insert("github_copilot".to_string(), "copilot-secret-key-12345".to_string());
         settings.post_process_api_keys.insert(
-            "custom".to_string(),
+            "github_copilot".to_string(),
+            "copilot-secret-key-12345".to_string(),
+        );
+        settings.post_process_api_keys.insert(
+            LOCAL_CUSTOM_PROVIDER_ID.to_string(),
             "local-secret-key-67890".to_string(),
         );
         settings
@@ -977,7 +955,10 @@ mod tests {
     #[test]
     fn default_settings_include_github_copilot_provider() {
         let settings = get_default_settings();
-        assert_eq!(settings.post_process_provider_id, GITHUB_COPILOT_PROVIDER_ID);
+        assert_eq!(
+            settings.post_process_provider_id,
+            GITHUB_COPILOT_PROVIDER_ID
+        );
         assert!(settings
             .post_process_providers
             .iter()
@@ -985,7 +966,7 @@ mod tests {
         assert!(settings
             .post_process_providers
             .iter()
-            .any(|provider| provider.id == "custom"));
+            .any(|provider| provider.id == LOCAL_CUSTOM_PROVIDER_ID));
         assert!(!settings
             .post_process_providers
             .iter()
@@ -1054,6 +1035,9 @@ mod tests {
             .any(|provider| provider.id == "openai"));
         assert!(!settings.post_process_api_keys.contains_key("openai"));
         assert!(!settings.post_process_models.contains_key("openai"));
-        assert_eq!(settings.post_process_provider_id, GITHUB_COPILOT_PROVIDER_ID);
+        assert_eq!(
+            settings.post_process_provider_id,
+            GITHUB_COPILOT_PROVIDER_ID
+        );
     }
 }
